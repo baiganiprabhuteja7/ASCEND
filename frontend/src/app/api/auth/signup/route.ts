@@ -1,5 +1,10 @@
 import { NextRequest } from 'next/server'
-import { noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
+import {
+  isAlreadyRegisteredError,
+  mapSupabaseAuthEmailError,
+  noStoreJson,
+  verifySameOriginRequest,
+} from '@/lib/auth/http'
 import { validateSignupPayload } from '@/lib/auth/validation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -41,36 +46,34 @@ export async function POST(request: NextRequest) {
   }
 
   const emailRedirectTo = `${request.nextUrl.origin}/api/auth/callback?next=/onboarding`
-  const { data, error } = await supabase.auth.signUp({
-    email: validation.email,
-    password: validation.password,
-    options: {
-      data: { full_name: validation.fullName },
-      emailRedirectTo,
-    },
-  })
-
-  if (error) {
-    // Avoid leaking whether an email is already registered on ambiguous signup conflicts.
-    if (error.message.toLowerCase().includes('already registered')) {
-      return noStoreJson({
-        ok: true,
-        needsVerification: true,
-        message: 'If this email is eligible, check your inbox for a verification link.',
-      })
-    }
-    return noStoreJson(
-      {
-        error: {
-          code: 'SIGNUP_FAILED',
-          message: 'Could not complete registration. Please review your details and retry.',
-        },
+  let data: { session: unknown } | null = null
+  try {
+    const result = await supabase.auth.signUp({
+      email: validation.email,
+      password: validation.password,
+      options: {
+        data: { full_name: validation.fullName },
+        emailRedirectTo,
       },
-      400,
-    )
+    })
+
+    if (result.error) {
+      // Avoid leaking whether an email is already registered on ambiguous signup conflicts.
+      if (isAlreadyRegisteredError(result.error)) {
+        return noStoreJson({
+          ok: true,
+          needsVerification: true,
+          message: 'If this email is eligible, check your inbox for a verification link.',
+        })
+      }
+      return mapSupabaseAuthEmailError(result.error, 'signup')
+    }
+    data = result.data
+  } catch {
+    return mapSupabaseAuthEmailError({ status: 503, message: 'network error' }, 'signup')
   }
 
-  const hasActiveSession = Boolean(data.session)
+  const hasActiveSession = Boolean(data?.session)
   return noStoreJson(
     {
       ok: true,

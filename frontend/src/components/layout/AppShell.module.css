@@ -157,11 +157,13 @@
 
   .sidebar {
     transform: translateX(-105%);
-    transition: transform var(--transition-base);
+    visibility: hidden;
+    transition: transform var(--transition-base), visibility var(--transition-base);
   }
 
   .sidebarOpen {
     transform: translateX(0);
+    visibility: visible;
   }
 
   .main {

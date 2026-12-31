@@ -12,6 +12,21 @@ function enforceHttpOnlyCookieOptions(options?: CookieOptions): CookieOptions {
   }
 }
 
+export async function getSafeSupabaseUser(
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
+) {
+  try {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser()
+    if (error || !user) return null
+    return user
+  } catch {
+    return null
+  }
+}
+
 /**
  * Server-only Supabase client.
  * Browser clients are intentionally omitted so auth tokens stay in HttpOnly cookies.

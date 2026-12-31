@@ -57,9 +57,15 @@ export async function proxy(request: NextRequest) {
     },
   })
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  let user = null
+  try {
+    const { data, error } = await supabase.auth.getUser()
+    if (!error) {
+      user = data.user
+    }
+  } catch {
+    user = null
+  }
 
   if (isProtected && !user) {
     const loginUrl = new URL('/login', request.url)

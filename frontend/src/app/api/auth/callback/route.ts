@@ -19,15 +19,18 @@ export async function GET(request: NextRequest) {
   const safeNext = sanitizeRedirectPath(searchParams.get('next'), '/onboarding')
 
   let authOk = false
+  let verifiedAccessToken: string | undefined
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     authOk = !error
+    verifiedAccessToken = data.session?.access_token
   } else if (tokenHash && typeParam && ALLOWED_OTP_TYPES.has(typeParam as EmailOtpType)) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type: typeParam as EmailOtpType,
     })
     authOk = !error
+    verifiedAccessToken = data.session?.access_token
   }
 
   if (!authOk) {
@@ -40,7 +43,7 @@ export async function GET(request: NextRequest) {
     return res
   }
 
-  const { profile } = await fetchServerProfile()
+  const { profile } = await fetchServerProfile(verifiedAccessToken)
   const destination = profile?.onboarding_completed ? '/dashboard' : safeNext
   const res = NextResponse.redirect(new URL(destination, request.url))
   res.headers.set('Cache-Control', 'no-store, private')

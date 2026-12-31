@@ -59,12 +59,20 @@ def verify_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
     if settings.resolved_jwt_issuer:
         decode_kwargs["issuer"] = settings.resolved_jwt_issuer
 
+    has_hs_secret = bool(settings.supabase_jwt_secret.strip())
+    jwks_url = settings.resolved_jwks_url
+    if not has_hs_secret and not jwks_url:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="JWT verification is not configured",
+        )
+
     try:
-        if algorithm.startswith("HS"):
-            if not settings.supabase_jwt_secret.strip():
+        if algorithm == "HS256":
+            if not has_hs_secret:
                 raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="JWT verification secret is not configured",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Unsupported token algorithm",
                 )
             payload = jwt.decode(
                 token,
@@ -73,11 +81,10 @@ def verify_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
                 **decode_kwargs,
             )
         elif algorithm in {"RS256", "ES256"}:
-            jwks_url = settings.resolved_jwks_url
             if not jwks_url:
                 raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Supabase JWKS URL is not configured",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Unsupported token algorithm",
                 )
             signing_key = get_jwk_client(jwks_url).get_signing_key_from_jwt(token)
             payload = jwt.decode(

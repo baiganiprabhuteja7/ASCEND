@@ -1,5 +1,5 @@
 import { noStoreJson } from '@/lib/auth/http'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseServerClient, getSafeSupabaseUser } from '@/lib/supabase/server'
 
 export async function GET() {
   const supabase = await createSupabaseServerClient()
@@ -7,12 +7,8 @@ export async function GET() {
     return noStoreJson({ authenticated: false, user: null })
   }
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-
-  if (error || !user) {
+  const user = await getSafeSupabaseUser(supabase)
+  if (!user) {
     return noStoreJson({ authenticated: false, user: null })
   }
 

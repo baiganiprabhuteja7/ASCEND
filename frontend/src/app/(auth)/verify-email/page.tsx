@@ -82,7 +82,7 @@ export default function VerifyEmailPage() {
       introTitle="Confirm your email to enter your workspace."
       introBody="We verify account email addresses before issuing a private session so recovery and privacy controls remain reliable."
       cardTitle="Check your inbox"
-      cardSubtitle="Open the confirmation link we sent you, or request a fresh link below."
+      cardSubtitle="Open the confirmation link from your inbox, or request a new link below."
     >
       <Suspense fallback={<LoadingState label="Loading verification options…" rows={2} />}>
         <VerifyEmailContent />

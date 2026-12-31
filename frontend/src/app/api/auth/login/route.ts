@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) {
     if (error.message.toLowerCase().includes('email not confirmed')) {
       return noStoreJson(
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const { profile } = await fetchServerProfile()
+  const { profile } = await fetchServerProfile(data.session?.access_token)
   const defaultTarget = profile?.onboarding_completed ? '/dashboard' : '/onboarding'
   const redirectTo =
     profile && !profile.onboarding_completed

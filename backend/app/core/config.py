@@ -37,6 +37,16 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @field_validator("database_url", "database_migration_url", mode="before")
+    @classmethod
+    def normalize_postgres_driver(cls, value: object) -> str:
+        raw = str(value or "").strip()
+        if raw.startswith("postgres://"):
+            return "postgresql+psycopg://" + raw[len("postgres://") :]
+        if raw.startswith("postgresql://"):
+            return "postgresql+psycopg://" + raw[len("postgresql://") :]
+        return raw
+
     @field_validator("db_rls_role")
     @classmethod
     def validate_rls_role(cls, value: str) -> str:

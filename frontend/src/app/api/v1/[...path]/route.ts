@@ -1,22 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
 import { getServerEnv } from '@/lib/env'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseServerClient, getSafeSupabaseUser } from '@/lib/supabase/server'
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
-
-function noStoreJson(body: unknown, status: number): NextResponse {
-  return NextResponse.json(body, {
-    status,
-    headers: {
-      'Cache-Control': 'no-store, private',
-    },
-  })
-}
 
 async function proxyRequest(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
-): Promise<NextResponse> {
+): Promise<Response> {
   const { path } = await context.params
   if (!path.length || path.some((segment) => segment === '..' || segment.includes('\\'))) {
     return noStoreJson(
@@ -26,13 +18,8 @@ async function proxyRequest(
   }
 
   if (MUTATING_METHODS.has(request.method)) {
-    const origin = request.headers.get('origin')
-    if (origin !== null && origin !== request.nextUrl.origin) {
-      return noStoreJson(
-        { error: { code: 'CSRF_ORIGIN_MISMATCH', message: 'Untrusted request origin' } },
-        403,
-      )
-    }
+    const csrfError = verifySameOriginRequest(request)
+    if (csrfError) return csrfError
   }
 
   const joinedPath = path.join('/')
@@ -52,11 +39,8 @@ async function proxyRequest(
         503,
       )
     }
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
-    if (userError || !user) {
+    const user = await getSafeSupabaseUser(supabase)
+    if (!user) {
       return noStoreJson(
         { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } },
         401,
@@ -93,7 +77,7 @@ async function proxyRequest(
   }
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 10_000)
+  const timeoutId = setTimeout(() => controller.abort(), 15_000)
 
   try {
     const body =
@@ -109,7 +93,11 @@ async function proxyRequest(
       cache: 'no-store',
     })
 
-    const responseText = upstreamResponse.status === 204 ? '' : await upstreamResponse.text()
+    if (upstreamResponse.status === 204 || upstreamResponse.status === 304) {
+      return noStoreJson({ ok: true }, 200)
+    }
+
+    const responseText = await upstreamResponse.text()
     return new NextResponse(responseText || null, {
       status: upstreamResponse.status,
       headers: {

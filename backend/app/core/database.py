@@ -15,6 +15,14 @@ def _configure_windows_libpq() -> None:
     """Allow psycopg pure-python ctypes mode to locate signed system libpq.dll on Windows."""
     if os.name != "nt":
         return
+    if not os.environ.get("PSYCOPG_IMPL"):
+        try:
+            import psycopg_c._psycopg  # type: ignore[import-not-found]  # noqa: F401
+        except (ImportError, OSError):
+            try:
+                import psycopg_binary.pq  # type: ignore[import-not-found]  # noqa: F401
+            except (ImportError, OSError):
+                os.environ["PSYCOPG_IMPL"] = "python"
     if os.environ.get("PSYCOPG_IMPL", "").lower() != "python":
         return
     candidates = [
@@ -27,7 +35,13 @@ def _configure_windows_libpq() -> None:
         candidates.insert(0, Path(custom_dir))
     for candidate in candidates:
         if (candidate / "libpq.dll").is_file():
-            os.add_dll_directory(str(candidate))
+            candidate_str = str(candidate)
+            current_path = os.environ.get("PATH", "")
+            if candidate_str not in current_path.split(os.pathsep):
+                os.environ["PATH"] = (
+                    f"{candidate_str}{os.pathsep}{current_path}" if current_path else candidate_str
+                )
+            os.add_dll_directory(candidate_str)
             return
 
 
@@ -101,6 +115,14 @@ def set_rls_context(db: Session, user_id: str, rls_role: str | None = None) -> N
         text("SELECT set_config('request.jwt.claim.sub', :uid, true)"),
         {"uid": validated_uid},
     )
+
+
+def commit_and_refresh(db: Session, *instances: object) -> None:
+    """Flush and refresh ORM instances while still inside the active RLS transaction before commit."""
+    db.flush()
+    for instance in instances:
+        db.refresh(instance)
+    db.commit()
 
 
 def check_database_health(settings: Settings | None = None) -> str:

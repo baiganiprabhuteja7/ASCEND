@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
+import { mapSupabaseAuthEmailError, noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
 import { isValidEmail, normalizeEmail } from '@/lib/auth/validation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -36,11 +36,19 @@ export async function POST(request: NextRequest) {
   }
 
   const redirectTo = `${request.nextUrl.origin}/api/auth/callback?next=/reset-password`
-  await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+    if (error) {
+      return mapSupabaseAuthEmailError(error, 'recovery')
+    }
+  } catch {
+    return mapSupabaseAuthEmailError({ status: 503, message: 'network error' }, 'recovery')
+  }
 
-  // Uniform response avoids disclosing whether an email address has an account.
+  // Uniform accepted response avoids disclosing whether an email address has an account.
   return noStoreJson({
     ok: true,
-    message: 'If an account matches that email, a password reset link has been sent.',
+    message:
+      'If an account matches that email, a password reset request has been accepted. Check your inbox and spam folder shortly.',
   })
 }

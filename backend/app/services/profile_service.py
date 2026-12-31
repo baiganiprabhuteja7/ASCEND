@@ -1,9 +1,17 @@
+from datetime import datetime, timezone
 from fastapi import HTTPException, status
+from sqlalchemy import inspect as sa_inspect, select
 from sqlalchemy.orm import Session
 
+from app.core.database import set_rls_context
 from app.core.security import AuthenticatedUser
 from app.models.activity import ActivityRecord
+from app.models.challenge import ChallengeParticipant
+from app.models.goal import Goal, Milestone, PlanRevision
+from app.models.journal import JournalEntry
+from app.models.portfolio import Contribution, GoalSkill, Skill
 from app.models.profile import Profile
+from app.models.task import Task
 from app.repositories.profile_repository import ProfileRepository
 from app.schemas.profile import OnboardingCompleteRequest, ProfileUpdate
 
@@ -108,3 +116,49 @@ class ProfileService:
             changes=changes,
             activity=activity,
         )
+
+    def export_user_data(self, db: Session, current_user: AuthenticatedUser) -> dict[str, object]:
+        """Export all persisted records owned by the authenticated user."""
+        profile = self.get_or_initialize_profile(db, current_user)
+        set_rls_context(db, current_user.id)
+        uid = current_user.id
+        goals = list(db.scalars(select(Goal).where(Goal.user_id == uid)))
+        revisions = list(db.scalars(select(PlanRevision).where(PlanRevision.user_id == uid)))
+        milestones = list(db.scalars(select(Milestone).where(Milestone.user_id == uid)))
+        tasks = list(db.scalars(select(Task).where(Task.user_id == uid)))
+        skills = list(db.scalars(select(Skill).where(Skill.user_id == uid)))
+        goal_skills = list(db.scalars(select(GoalSkill).where(GoalSkill.user_id == uid)))
+        contributions = list(db.scalars(select(Contribution).where(Contribution.user_id == uid)))
+        journal = list(db.scalars(select(JournalEntry).where(JournalEntry.user_id == uid)))
+        challenges = list(
+            db.scalars(select(ChallengeParticipant).where(ChallengeParticipant.user_id == uid))
+        )
+        activity = list(db.scalars(select(ActivityRecord).where(ActivityRecord.user_id == uid)))
+
+        def _row(obj: object) -> dict[str, object]:
+            return {
+                attr.key: getattr(obj, attr.key)
+                for attr in sa_inspect(obj.__class__).mapper.column_attrs
+            }
+
+        return {
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "profile": _row(profile),
+            "goals": [_row(g) for g in goals],
+            "plan_revisions": [_row(r) for r in revisions],
+            "milestones": [_row(m) for m in milestones],
+            "tasks": [_row(t) for t in tasks],
+            "skills": [_row(s) for s in skills],
+            "goal_skills": [_row(gs) for gs in goal_skills],
+            "contributions": [_row(c) for c in contributions],
+            "journal_entries": [_row(j) for j in journal],
+            "challenge_participations": [_row(cp) for cp in challenges],
+            "activity_records": [_row(a) for a in activity],
+        }
+
+    def delete_account_data(self, db: Session, current_user: AuthenticatedUser) -> None:
+        """Delete the user's profile and cascade all user-owned workspace records."""
+        profile = self.get_or_initialize_profile(db, current_user)
+        set_rls_context(db, current_user.id)
+        db.delete(profile)
+        db.commit()

@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.database import set_rls_context
+from app.core.database import commit_and_refresh, set_rls_context
 from app.models.activity import ActivityRecord
 from app.models.profile import Profile
 
@@ -36,7 +36,7 @@ class ProfileRepository:
         )
         db.add(profile)
         try:
-            db.commit()
+            commit_and_refresh(db, profile)
         except IntegrityError:
             db.rollback()
             set_rls_context(db, user_id)
@@ -44,7 +44,6 @@ class ProfileRepository:
             if existing_after_race is not None:
                 return existing_after_race
             raise
-        db.refresh(profile)
         return profile
 
     def save_changes(
@@ -61,6 +60,5 @@ class ProfileRepository:
             setattr(profile, field, value)
         if activity is not None:
             db.add(activity)
-        db.commit()
-        db.refresh(profile)
+        commit_and_refresh(db, profile)
         return profile

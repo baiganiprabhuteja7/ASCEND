@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
+import { mapSupabaseAuthEmailError, noStoreJson, verifySameOriginRequest } from '@/lib/auth/http'
 import { isValidEmail, normalizeEmail } from '@/lib/auth/validation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -36,14 +36,23 @@ export async function POST(request: NextRequest) {
   }
 
   const emailRedirectTo = `${request.nextUrl.origin}/api/auth/callback?next=/onboarding`
-  await supabase.auth.resend({
-    type: 'signup',
-    email,
-    options: { emailRedirectTo },
-  })
+  try {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo },
+    })
+    if (error) {
+      return mapSupabaseAuthEmailError(error, 'resend')
+    }
+  } catch {
+    return mapSupabaseAuthEmailError({ status: 503, message: 'network error' }, 'resend')
+  }
 
+  // Uniform accepted response avoids disclosing account existence or confirmation state.
   return noStoreJson({
     ok: true,
-    message: 'If this email is pending verification, a fresh link has been sent.',
+    message:
+      'If this email is pending verification, a new verification request has been accepted. Check your inbox and spam folder shortly.',
   })
 }

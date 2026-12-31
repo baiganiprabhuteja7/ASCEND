@@ -58,6 +58,12 @@
   font-size: var(--text-sm);
 }
 
+.bannerSuccess {
+  border-color: var(--status-success);
+  background-color: var(--status-success-bg);
+  color: var(--status-success);
+}
+
 .bannerContent {
   display: flex;
   align-items: center;
