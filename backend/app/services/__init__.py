@@ -1,1 +1,1 @@
-"""Backend services for planning and other application workflows."""
+"""Backend domain and infrastructure services."""

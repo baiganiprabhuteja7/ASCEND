@@ -1,0 +1,8 @@
+from fastapi import APIRouter
+
+from app.api.v1.routers import auth_check, health, profile
+
+api_v1_router = APIRouter(prefix="/api/v1")
+api_v1_router.include_router(health.router)
+api_v1_router.include_router(auth_check.router)
+api_v1_router.include_router(profile.router)
